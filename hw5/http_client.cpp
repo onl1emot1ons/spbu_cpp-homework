@@ -1,123 +1,49 @@
-//
-// Created by konst on 24.11.2026.
-//
-
-#include <winsock2.h>
+﻿#include "send_all.h"
 #include <ws2tcpip.h>
 #include <iostream>
 
 int main() {
     WSADATA data{};
-    const int result = WSAStartup(MAKEWORD(2, 2), &data);
-
-    if (result != 0) {
-        std::cerr << "WSAStartup failed: " << result << '\n';
-        return 1;
-    }
-    std::cout << "WinSock initialized\n";
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return 1;
 
     addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_protocol = IPPROTO_TCP;
+    hints.ai_family = AF_INET; //ip4
+    hints.ai_socktype = SOCK_STREAM; //потоковый сокет
     addrinfo* addresses = nullptr;
-
-    const int lookupResult = getaddrinfo("example.com", "80", &hints, &addresses);
-
-    if (lookupResult != 0) {
-        std::cerr << "getaddrinfo failed: " << lookupResult << '\n';
+    if (getaddrinfo("example.com", "80", &hints, &addresses) != 0) {
+        std::cerr << "Cannot find the IPv4 address of example.com\n";
         WSACleanup();
         return 1;
     }
-    std::cout << "getaddrinfo succeeded\n";
-    // std::cout << addresses;
 
-    const SOCKET client_socket = socket(
-        addresses->ai_family,
-        addresses->ai_socktype,
-        addresses->ai_protocol
-    );
-
-    if (client_socket == INVALID_SOCKET) {
-        const int error = WSAGetLastError();
-        std::cerr << "socket failed: " << error << '\n';
-
-        freeaddrinfo(addresses);
-        WSACleanup();
-        return 1;
-    }
-    std::cout << "Socket created\n";
-
-    const int connect_result = connect(
-        client_socket,
-        addresses->ai_addr,
-        static_cast<int>(addresses->ai_addrlen)
-    );
-
-    if (connect_result == SOCKET_ERROR) {
-        const int error = WSAGetLastError();
-        std::cerr << "connect failed: " << error << '\n';
-
-        closesocket(client_socket);
-        freeaddrinfo(addresses);
-        WSACleanup();
-        return 1;
-    }
-    std::cout << "Connected to example.com\n";
-
-    std::string request = "GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n";
-    int send_total = 0;
-    while (send_total < static_cast<int>(request.size())) {
-        const int client_send = send(
-            client_socket,
-            request.data() + send_total,
-            static_cast<int>(request.size()) - send_total,
-            0
-        );
-
-        if (client_send == SOCKET_ERROR) {
-            const int error = WSAGetLastError();
-            std::cerr << "send failed: " << error << '\n';
-
-            closesocket(client_socket);
-            freeaddrinfo(addresses);
-            WSACleanup();
-            return 1;
+    // Берём первый IPv4-адрес и пробуем подключиться один раз.
+    const SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    const bool connected = client != INVALID_SOCKET &&
+        connect(client, addresses->ai_addr, static_cast<int>(addresses->ai_addrlen)) == 0;
+    if (connected) {
+        char ip[INET_ADDRSTRLEN]{};
+        if (getnameinfo(addresses->ai_addr, static_cast<int>(addresses->ai_addrlen),
+                        ip, sizeof(ip), nullptr, 0, NI_NUMERICHOST) == 0) {
+            std::cout << "example.com -> " << ip << '\n';
         }
-        if (client_send == 0) {
-            std::cerr << "send made no progress\n";
-
-            closesocket(client_socket);
-            freeaddrinfo(addresses);
-            WSACleanup();
-            return 2;
-        }
-
-        send_total += client_send;
     }
-    std::cout << "Number of bytes sent: " << send_total << '\n';
-
-
-    char buffer[4096];
-    int client_recv = recv(client_socket, buffer, 4096, 0);
-    while (client_recv > 0) {
-        std::cout.write(buffer, client_recv);
-        client_recv = recv(client_socket, buffer, 4096, 0);
-    }
-    if (client_recv == SOCKET_ERROR) {
-        const int error = WSAGetLastError();
-        std::cerr << "recv failed: " << error << '\n';
-
-        closesocket(client_socket);
-        freeaddrinfo(addresses);
-        WSACleanup();
-        return 1;
-    }
-
-
-    closesocket(client_socket);
     freeaddrinfo(addresses);
-    WSACleanup();
 
-    return 0;
+    const std::string request = "GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n";
+    bool ok = false;
+    if (connected && send_all(client, request)) {
+        char buffer[4096];
+        int count;
+        while ((count = recv(client, buffer, sizeof(buffer), 0)) > 0)
+            std::cout.write(buffer, count);  // Печатаем ровно полученные байты.
+        ok = (count == 0);  // Сервер завершил передачу.
+    }
+
+    if (client != INVALID_SOCKET) closesocket(client);
+
+    if (!ok) std::cerr << "HTTP request failed\n";
+
+
+    WSACleanup();
+    return ok ? 0 : 1;
 }

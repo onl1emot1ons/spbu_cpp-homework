@@ -1,23 +1,24 @@
-//
-// Created by konst on 26.11.2026.
-//
-
-#ifndef HW5_SITE_PATH_H
-#define HW5_SITE_PATH_H
-
-#endif //HW5_SITE_PATH_H
-
-
-#pragma once
-
+﻿#pragma once
 #include <algorithm>
 #include <filesystem>
+#include <string>
 
-inline bool is_inside_root(const std::filesystem::path& root,
-                           const std::filesystem::path& candidate) {
-    const auto match = std::mismatch(
-        root.begin(), root.end(),
-        candidate.begin(), candidate.end()
-    );
-    return match.first == root.end();
+namespace fs = std::filesystem;
+
+inline bool is_inside_root(const fs::path& root, const fs::path& file) {
+    // Сравниваем имена папок по порядку: www и www_other — разные папки.
+    return std::mismatch(root.begin(), root.end(), file.begin(), file.end()).first == root.end();
+}
+
+inline fs::path site_file(const fs::path& root, std::string target) {
+    target = target.substr(0, target.find('?'));  // Параметры после ? не входят в имя файла.
+    if (target == "/") target = "/index.html";
+    if (target.empty() || target.front() != '/') return {};
+    const fs::path relative = target.substr(1);
+    if (relative.has_root_path() || target.find(':') != std::string::npos) return {};
+
+    std::error_code ec;
+    const fs::path file = fs::canonical(root / relative, ec);  // Разрешаем .. и ссылки; файл должен существовать.
+    if (ec || !is_inside_root(root, file) || !fs::is_regular_file(file, ec)) return {};
+    return file;
 }
