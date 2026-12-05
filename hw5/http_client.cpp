@@ -17,19 +17,19 @@ int main() {
     }
 
     // Берём первый IPv4-адрес и пробуем подключиться один раз.
-    const SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    const SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); //Создаём IPv4 сокет для потока TCP
     const bool connected = client != INVALID_SOCKET &&
-        connect(client, addresses->ai_addr, static_cast<int>(addresses->ai_addrlen)) == 0;
+        connect(client, addresses->ai_addr, static_cast<int>(addresses->ai_addrlen)) == 0; //сокет, айпи и порт, размер структуры
     if (connected) {
-        char ip[INET_ADDRSTRLEN]{};
+        char ip[INET_ADDRSTRLEN]{}; //буфер адреса
         if (getnameinfo(addresses->ai_addr, static_cast<int>(addresses->ai_addrlen),
                         ip, sizeof(ip), nullptr, 0, NI_NUMERICHOST) == 0) {
             std::cout << "example.com -> " << ip << '\n';
         }
     }
-    freeaddrinfo(addresses);
+    freeaddrinfo(addresses); //освобождает память, которую getaddrinfo выделила для списка адресов example.com
 
-    const std::string request = "GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n";
+    const std::string request = "GET /index.html HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n";
     bool ok = false;
     if (connected && send_all(client, request)) {
         char buffer[4096];

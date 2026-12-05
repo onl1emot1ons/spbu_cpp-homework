@@ -18,12 +18,12 @@ void reply(SOCKET client, const fs::path& root) { // сокет браузера
     if (!(first_line >> method >> target >> version) || method != "GET") return;
 
     const fs::path path = site_file(root, target);
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(path, std::ios::binary); //открывает файл в бинарном режиме
     const bool found = file.is_open();
     if (!found) file.open(site_file(root, "/404.html"), std::ios::binary);
-    std::ostringstream contents;
-    contents << file.rdbuf();  // Копируем байты файла, включая возможные нулевые байты.
-    const std::string body = contents.str();
+    std::ostringstream contents; //создаёт поток, записывающий данные в строку памяти
+    contents << file.rdbuf();  // Копируем байты файла, включая возможные нулевые байты, в контентс
+    const std::string body = contents.str(); //забирает накопленное содержимое как обычный стринг
     const std::string status = found ? "200 OK" : "404 Not Found";
     const std::string type = !found || path.extension() == ".html" ? "text/html; charset=utf-8" : "application/octet-stream";
     const std::string header = "HTTP/1.1 " + status + "\r\nContent-Type: " + type +
@@ -43,12 +43,12 @@ int main(int argc, char* argv[]) {
     WSADATA data{};
     if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return 1;
 
-    const SOCKET server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    sockaddr_in address{};
+    const SOCKET server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); //айпив4, сокет протоколом тсп
+    sockaddr_in address{}; //структура айпив4
     address.sin_family = AF_INET; // ipv4
     address.sin_port = htons(80); // 16-битный номер порта
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // 127.0.0.1, доступ с этого компьютера.
-    if (bind(server, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0 &&
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  //переводит 32битный 127.0.0.1, доступ с этого компьютера.
+    if (bind(server, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0 && //бинд закрепляет адрес за портом
         listen(server, SOMAXCONN) == 0) {  // Занимаем порт и начинаем слушать.
         std::cout << "Listening on http://127.0.0.1:80/\n" << std::flush;
         while (true) {
